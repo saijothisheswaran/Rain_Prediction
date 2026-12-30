@@ -41,3 +41,10 @@ if st.button("Predict"):
     chance = model.predict_proba(row)[0][list(model.classes_).index("Yes")]
     advice = "Skip irrigation" if chance >= 0.5 else "Irrigate if the soil is dry"
     st.success(f"Chance of rain: {chance:.0%}. {advice}.")
+    message = ("Rain is likely tomorrow. Do not water the field."
+               if chance >= 0.5 else
+               "Rain is unlikely tomorrow. Water the field if the soil is dry.")
+    st.info(message)
+
+st.subheader("What matters most to the model")
+st.bar_chart(pd.Series(model.feature_importances_, index=model.feature_names_in_))
