@@ -1,23 +1,24 @@
 import json
+from datetime import datetime
 from urllib.parse import urlencode
 from urllib.request import urlopen
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 from sklearn.ensemble import RandomForestClassifier
 
-st.set_page_config(page_title="AI Rain Predictor", page_icon="🌧️", layout="wide")
+st.set_page_config(page_title="AI Rain Predictor", page_icon="🌧️", layout="centered")
 st.markdown("""<style>
-.stApp{background:radial-gradient(circle at 85% 0%,#1c3b66,#0b1222 45%);color:#eef3ff}
-[data-testid="stSidebar"]{background:#0d1730}
-h1,h2,h3,p,label{color:#eef3ff!important}
-.stButton button{width:100%;border-radius:40px;background:#8fd3ff;border:0;padding:.8rem}
-.stButton button p{color:#0b1222!important;font-weight:700}
-.ring{width:230px;height:230px;border-radius:50%;margin:20px auto;display:grid;place-items:center}
-.hole{width:190px;height:190px;border-radius:50%;background:#0d1730;display:flex;
-flex-direction:column;align-items:center;justify-content:center;font-size:2.6rem;font-weight:700}
-.hole small{font-size:.9rem;color:#9db0d0}
+.stApp{background:#f4f8ee;color:#1f3320}
+h1,h2,h3,p,label{color:#1f3320!important}
+.hero{background:linear-gradient(120deg,#1b5e20,#66bb6a);border-radius:22px;padding:28px;text-align:center}
+.hero h1,.hero p{color:#fff!important;margin:0}
+.stButton button{width:100%;border-radius:12px;background:#2e7d32;border:0;padding:.8rem}
+.stButton button p{color:#fff!important;font-weight:700}
+.card{border-radius:22px;padding:24px;text-align:center;margin:12px 0;border:2px solid}
+.big{font-size:3.5rem;font-weight:800}
 </style>""", unsafe_allow_html=True)
 
 COLS = ["humidity", "pressure", "temperature", "wind_speed"]
@@ -62,58 +63,71 @@ def weather(city):
 
 model = load_model()
 
-with st.sidebar:
-    st.header("🌧️ AI Weather")
-    st.write("**Algorithm:** Random Forest")
-    st.write("**Features:** 4")
-    st.write("**Dataset:** 1,000 sample records (made-up)")
-    st.caption("AI-Based Rain Prediction System")
+st.markdown('<div class="hero"><h1>🌾 Smart Farm Rain Advisor</h1>'
+            '<p>Should you water your field today?</p></div>', unsafe_allow_html=True)
+st.caption("Random Forest model trained on 1,000 made-up sample records.")
 
-st.title("Will it rain tomorrow?")
-st.write("Enter a city to load today's 3 pm readings.")
-left, right = st.columns([3, 2], gap="large")
+city = st.text_input("📍 Your town", "Chennai")
+try:
+    place, week = weather(city)
+except Exception:
+    place, week = None, None
+    st.warning("Could not load live weather. Check the name, or set the values yourself.")
 
-with left:
-    city = st.text_input("📍 City", "Chennai")
-    try:
-        place, week = weather(city)
-    except Exception:
-        place, week = None, None
-        st.warning("Could not load live weather. Check the city name, or set the sliders yourself.")
+if place is not None:
+    st.caption(f"📌 {place.get('name', city)}, {place.get('admin1', '')} {place.get('country', '')}")
+    st.map(pd.DataFrame({"lat": [place["latitude"]], "lon": [place["longitude"]]}),
+           zoom=10, size=300, color="#d32f2f", height=300)
 
-    # fill the sliders once each time a new city loads
-    if week is not None and st.session_state.get("city") != city:
-        st.session_state.city = city
-        st.session_state.update({c: float(week[c].iloc[0]) for c in COLS})
-    for col, start in zip(COLS, [74.0, 1013.0, 28.0, 14.0]):
-        st.session_state.setdefault(col, start)
+if week is not None and st.session_state.get("city") != city:
+    st.session_state.city = city
+    st.session_state.update({c: float(week[c].iloc[0]) for c in COLS})
+for col, start in zip(COLS, [74.0, 1013.0, 28.0, 14.0]):
+    st.session_state.setdefault(col, start)
 
-    with st.container(border=True):
-        st.slider("💧 Humidity (%)", 0.0, 100.0, key="humidity")
-        st.slider("🧭 Pressure (hPa)", 950.0, 1050.0, key="pressure")
-        st.slider("🌡️ Temperature (°C)", -10.0, 55.0, key="temperature")
-        st.slider("💨 Wind speed (km/h)", 0.0, 100.0, key="wind_speed")
-        clicked = st.button("Analyze weather")
+a, b = st.columns(2)
+a.slider("💧 Humidity (%)", 0.0, 100.0, key="humidity")
+b.slider("🧭 Pressure (hPa)", 950.0, 1050.0, key="pressure")
+a.slider("🌡️ Temperature (°C)", -10.0, 55.0, key="temperature")
+b.slider("💨 Wind speed (km/h)", 0.0, 100.0, key="wind_speed")
 
-with right:
-    with st.container(border=True):
-        chance, title, text = None, "Ready when you are", "Adjust the sliders, then analyze the weather."
-        if clicked:
-            chance = rain_chance(pd.DataFrame([{c: st.session_state[c] for c in COLS}]))[0]
-            title = "Rain likely 🌧️" if chance >= 50 else "Rain unlikely ☀️"
-            text = ("Do not water the field." if chance >= 50
-                    else "Water the field if the soil is dry.")
-        value = "–" if chance is None else f"{chance:.0f}%"
-        st.markdown(f"""<div class="ring" style="background:conic-gradient(#8fd3ff {chance or 0}%,#2a3550 0)">
-<div class="hole">{value}<small>chance of rain</small></div></div>""", unsafe_allow_html=True)
-        st.subheader(title)
-        st.write(text)
+if st.button("🌱 Check my field"):
+    chance = rain_chance(pd.DataFrame([{c: st.session_state[c] for c in COLS}]))[0]
+    if chance >= 50:
+        icon, text, color, back = "🌧️", "Rain likely. Do not water the field.", "#1565c0", "#e3f2fd"
+    else:
+        icon, text, color, back = "☀️", "Rain unlikely. Water if the soil is dry.", "#ef6c00", "#fff3e0"
+    st.markdown(f'<div class="card" style="border-color:{color};background:{back}">'
+                f'<div class="big">{icon} {chance:.0f}%</div><b>{text}</b></div>',
+                unsafe_allow_html=True)
+    now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    st.session_state.setdefault("history", []).append({
+        "Time": now.strftime("%d-%m %H:%M:%S"), "Town": city,
+        "Humidity": st.session_state.humidity, "Pressure": st.session_state.pressure,
+        "Temp": st.session_state.temperature, "Wind": st.session_state.wind_speed,
+        "Rain chance": f"{chance:.0f}%", "Advice": text})
 
-view = st.radio("View", ["📈 7 days", "🗺️ City map", "⚖️ Compare cities"],
-                horizontal=True, label_visibility="collapsed")
+st.subheader("🕘 Prediction history")
+history = st.session_state.get("history", [])
+if history:
+    table = pd.DataFrame(history[::-1])
+    st.dataframe(table, hide_index=True, use_container_width=True)
+    st.download_button("⬇️ Download history", table.to_csv(index=False), "history.csv", "text/csv")
+    if st.button("🗑️ Clear history"):
+        st.session_state.history = []
+        st.rerun()
+else:
+    st.caption("No predictions yet.")
 
-if view == "⚖️ Compare cities":
-    names = st.text_input("Cities (comma separated)", "Chennai, Coimbatore, Madurai")
+days, compare = st.tabs(["📅 7 days", "⚖️ Compare"])
+with days:
+    if week is None:
+        st.info("Live weather is needed here.")
+    else:
+        st.subheader("Rain chance for the day after each date (%)")
+        st.area_chart(pd.Series(rain_chance(week), index=week.index), color="#2e7d32")
+with compare:
+    names = st.text_input("Towns (comma separated)", "Chennai, Coimbatore, Madurai")
     result = {}
     for name in [n.strip() for n in names.split(",") if n.strip()][:5]:
         try:
@@ -122,13 +136,4 @@ if view == "⚖️ Compare cities":
             st.warning(f"No data for {name}")
     if result:
         st.subheader("Rain chance for tomorrow (%)")
-        st.bar_chart(pd.Series(result))
-elif week is None:
-    st.info("Live weather is needed for this view.")
-elif view == "📈 7 days":
-    st.subheader("Rain chance for the day after each date (%)")
-    st.bar_chart(pd.Series(rain_chance(week), index=week.index))
-    st.subheader("3 pm temperature (°C) and humidity (%)")
-    st.line_chart(week[["temperature", "humidity"]])
-else:
-    st.map(pd.DataFrame({"lat": [place["latitude"]], "lon": [place["longitude"]]}), zoom=9)
+        st.bar_chart(pd.Series(result), color="#2e7d32")
